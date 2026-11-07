@@ -1,0 +1,264 @@
+name: iot-anchor
+
+# Besu reads any CLI option from a BESU_<OPTION> environment variable, which is
+# how validator2..4 get their bootnode without duplicating the command list.
+x-besu-command: &besu-command
+  - --genesis-file=/config/genesis.json
+  - --data-path=/opt/besu/data
+  - --node-private-key-file=/keys/key
+  - --p2p-host=0.0.0.0
+  - --p2p-port=30303
+  - --host-allowlist=*
+  - --rpc-http-enabled
+  - --rpc-http-host=0.0.0.0
+  - --rpc-http-port=8545
+  - --rpc-http-api=ETH,NET,WEB3,QBFT,TXPOOL,ADMIN
+  - --rpc-http-cors-origins=all
+  - --rpc-http-max-active-connections=500
+  - --min-gas-price=0
+  - --sync-mode=FULL
+  # Full-record mode submits one transaction per message from a single sender.
+  # The layered pool's default cap of 200 future transactions per sender would
+  # throttle the gateway long before the chain itself saturates, which would
+  # measure Besu's admission control rather than consensus throughput.
+  - --tx-pool-max-future-by-sender=20000
+  - --tx-pool-max-prioritized=20000
+  - --tx-pool-layer-max-capacity=200000000
+
+x-besu-follower: &besu-follower
+  build:
+    context: .
+    dockerfile: Dockerfile.besu
+  image: iot-anchor/besu:24.1.0
+  restart: unless-stopped
+  environment:
+    BESU_LOGGING: ${BESU_LOGGING:-WARN}
+    BESU_BOOTNODES: ${BOOTNODE_ENODE}
+  command: *besu-command
+  depends_on: [validator1]
+  networks: [iot]
+
+services:
+  # --- MQTT broker -------------------------------------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports: ["1883:1883"]
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    networks: [iot]
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -t '$$SYS/#' -C 1 -W 3 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # --- Time-series store -------------------------------------------------
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    restart: unless-stopped
+    ports: ["8086:8086"]
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: adminpassword123
+      DOCKER_INFLUXDB_INIT_ORG: etti
+      DOCKER_INFLUXDB_INIT_BUCKET: iot_data
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: my-super-secret-auth-token
+    volumes:
+      - influx-data:/var/lib/influxdb2
+    networks: [iot]
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  # --- Dashboards --------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: grafana
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    networks: [iot]
+
+  # --- Hyperledger Besu, QBFT, 4 validators ------------------------------
+  validator1:
+    build:
+      context: .
+      dockerfile: Dockerfile.besu
+    image: iot-anchor/besu:24.1.0
+    container_name: validator1
+    restart: unless-stopped
+    environment:
+      BESU_LOGGING: ${BESU_LOGGING:-WARN}
+    ports: ["8545:8545"]
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - ./besu/validator1:/keys:ro
+      - besu1-data:/opt/besu/data
+    command: *besu-command
+    networks:
+      iot:
+        # Besu rejects hostnames in --bootnodes, so the bootnode needs a
+        # stable address the other validators can be pointed at.
+        ipv4_address: 172.28.0.11
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -X POST -H 'Content-Type: application/json' --data '{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' http://localhost:8545 | grep -q result"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+
+  validator2:
+    <<: *besu-follower
+    container_name: validator2
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - ./besu/validator2:/keys:ro
+      - besu2-data:/opt/besu/data
+
+  validator3:
+    <<: *besu-follower
+    container_name: validator3
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - ./besu/validator3:/keys:ro
+      - besu3-data:/opt/besu/data
+
+  validator4:
+    <<: *besu-follower
+    container_name: validator4
+    volumes:
+      - ./besu/genesis.json:/config/genesis.json:ro
+      - ./besu/validator4:/keys:ro
+      - besu4-data:/opt/besu/data
+
+  # --- Measured application (started per run by scripts/run_matrix.py) ---
+  gateway:
+    build: .
+    image: iot-anchor/app:latest
+    container_name: gateway
+    profiles: [app]
+    environment:
+      RUN_ID: ${RUN_ID:-adhoc}
+      MODE: ${MODE:-anchoring}
+      BATCH_MS: ${BATCH_MS:-500}
+      DURATION_S: ${DURATION_S:-120}
+      SEED: ${SEED:-1}
+      N_DEVICES: ${N_DEVICES:-50}
+      MQTT_HOST: mosquitto
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: my-super-secret-auth-token
+      INFLUX_ORG: etti
+      INFLUX_BUCKET: iot_data
+      BESU_RPC_URL: http://validator1:8545
+      CHAIN_WORKERS: ${CHAIN_WORKERS:-8}
+      RESULTS_DIR: /results
+    volumes:
+      - ./src:/app/src:ro
+      - ./results:/results
+      - ./besu:/config:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
+    command: ["python", "/app/src/gateway.py"]
+    networks: [iot]
+
+  sensors:
+    build: .
+    image: iot-anchor/app:latest
+    container_name: sensors
+    profiles: [app]
+    cap_add: [NET_ADMIN]
+    environment:
+      RUN_ID: ${RUN_ID:-adhoc}
+      SEED: ${SEED:-1}
+      N_DEVICES: ${N_DEVICES:-50}
+      DURATION_S: ${DURATION_S:-120}
+      MQTT_HOST: mosquitto
+      RESULTS_DIR: /results
+      NETEM_ENABLED: ${NETEM_ENABLED:-1}
+      NETEM_DELAY_MS: ${NETEM_DELAY_MS:-20}
+      NETEM_JITTER_MS: ${NETEM_JITTER_MS:-5}
+      NETEM_LOSS_PCT: ${NETEM_LOSS_PCT:-1}
+    volumes:
+      - ./src:/app/src:ro
+      - ./results:/results
+      - ./scripts/sensors_entrypoint.sh:/entrypoint.sh:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    networks: [iot]
+
+  # --- Contract compilation and deployment (one-shot) --------------------
+  contracts:
+    build:
+      context: .
+      dockerfile: Dockerfile.hardhat
+    image: iot-anchor/hardhat:latest
+    profiles: [tools]
+    environment:
+      BESU_RPC_URL: http://validator1:8545
+      DEPLOYER_PRIVATE_KEY: ${DEPLOYER_PRIVATE_KEY:-0xc888c9ce79edd16e22167171566a40a8463a01170fc8406a992e64515f1d0528}
+    volumes:
+      # Bind-mounted, not baked in: editing the contract must take effect on
+      # the next deploy without an image rebuild.
+      - ./contracts:/app/contracts:ro
+      - ./scripts:/app/scripts:ro
+      - ./besu:/app/besu
+    depends_on:
+      validator1:
+        condition: service_healthy
+    networks: [iot]
+
+  # --- Analysis / tamper test (one-shot) ---------------------------------
+  tools:
+    build: .
+    image: iot-anchor/app:latest
+    profiles: [tools]
+    environment:
+      MQTT_HOST: mosquitto
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: my-super-secret-auth-token
+      INFLUX_ORG: etti
+      INFLUX_BUCKET: iot_data
+      BESU_RPC_URL: http://validator1:8545
+      RESULTS_DIR: /results
+    volumes:
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./results:/results
+      - ./besu:/config:ro
+    networks: [iot]
+
+networks:
+  iot:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  influx-data:
+  grafana-data:
+  besu1-data:
+  besu2-data:
+  besu3-data:
+  besu4-data:

@@ -1,0 +1,16 @@
+{
+  "name": "proiect_iot_blockchain",
+  "version": "1.0.0",
+  "description": "Blockchain-anchored IoT data over MQTT - Anchor contract",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "compile": "hardhat compile",
+    "deploy": "hardhat run scripts/deploy.js --network besu"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ethers": "3.0.8",
+    "ethers": "6.13.4",
+    "hardhat": "2.22.17"
+  }
+}

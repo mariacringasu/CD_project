@@ -1,0 +1,11 @@
+# The upstream image runs as uid 1000 (besu) but ships no data directory, so a
+# named volume mounted there would be created root-owned and Besu could not
+# open RocksDB. Creating the directory in the image makes Docker seed the
+# volume with the correct ownership on first use.
+FROM hyperledger/besu:24.1.0
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/besu/data && chown -R besu:besu /opt/besu/data
+USER besu

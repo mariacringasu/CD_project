@@ -1,0 +1,93 @@
+{
+  "title": "IoT anchoring - live pipeline",
+  "uid": "iot-anchor",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "run_id",
+        "label": "Run",
+        "type": "query",
+        "datasource": { "type": "influxdb", "uid": "influxdb" },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": false,
+        "query": "import \"influxdata/influxdb/schema\"\nschema.tagValues(bucket: \"iot_data\", tag: \"run_id\")"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Ingest rate by device class (msg/s)",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"iot_data\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"seq\")\n  |> filter(fn: (r) => r.run_id =~ /^${run_id:regex}$/)\n  |> aggregateWindow(every: 10s, fn: count, createEmpty: false)\n  |> map(fn: (r) => ({ r with _value: float(v: r._value) / 10.0 }))\n  |> group(columns: [\"dev_class\"])\n  |> aggregateWindow(every: 10s, fn: sum, createEmpty: false)\n  |> rename(columns: {dev_class: \"class\"})"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Distinct Merkle roots anchored (per 30 s)",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 60 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"iot_data\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"merkle_root\")\n  |> filter(fn: (r) => r.run_id =~ /^${run_id:regex}$/ and r._value != \"\")\n  |> group()\n  |> window(every: 30s)\n  |> unique(column: \"_value\")\n  |> count()\n  |> duplicate(column: \"_stop\", as: \"_time\")\n  |> group()"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Messages stored",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 9 },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"iot_data\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"seq\")\n  |> filter(fn: (r) => r.run_id =~ /^${run_id:regex}$/)\n  |> group()\n  |> count()"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Active devices",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 9 },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "import \"influxdata/influxdb/schema\"\nfrom(bucket: \"iot_data\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\" and r._field == \"seq\")\n  |> filter(fn: (r) => r.run_id =~ /^${run_id:regex}$/)\n  |> group()\n  |> distinct(column: \"device_id\")\n  |> count()"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Latest records with their inclusion proof",
+      "description": "Every row carries the Merkle leaf, the anchored root and the proof needed to re-verify it against the chain. This is the evidence the tamper test uses.",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 14 },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"iot_data\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"telemetry\")\n  |> filter(fn: (r) => r.run_id =~ /^${run_id:regex}$/)\n  |> filter(fn: (r) => r._field == \"payload\" or r._field == \"leaf_hash\" or r._field == \"merkle_root\" or r._field == \"batch_id\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group()\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 25)\n  |> keep(columns: [\"_time\", \"device_id\", \"dev_class\", \"batch_id\", \"payload\", \"leaf_hash\", \"merkle_root\"])"
+        }
+      ]
+    }
+  ]
+}

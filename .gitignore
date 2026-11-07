@@ -1,0 +1,26 @@
+# --- Generated experiment output -------------------------------------
+/results/
+
+# --- Generated QBFT network material ---------------------------------
+# Regenerate with: ./scripts/gen_qbft_network.sh
+/besu/validator*/
+/besu/genesis.json
+/besu/networkFiles/
+/besu/contract.json
+/besu/bootnode.env
+/.env
+
+# --- Node / Hardhat ---------------------------------------------------
+/node_modules
+/artifacts
+/cache
+package-lock.json
+
+# --- Python -----------------------------------------------------------
+__pycache__/
+*.py[cod]
+/venv/
+/.venv/
+
+# --- OS ---------------------------------------------------------------
+.DS_Store

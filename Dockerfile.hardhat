@@ -1,0 +1,15 @@
+# Hardhat runs in a container with a pinned Node version so contract
+# compilation and deployment are reproducible regardless of the Node version
+# installed on the host.
+FROM node:20-bookworm-slim
+
+WORKDIR /app
+
+COPY package.json ./
+RUN npm install --no-audit --no-fund
+
+COPY hardhat.config.js ./
+COPY contracts/ ./contracts/
+COPY scripts/deploy.js ./scripts/
+
+CMD ["npx", "hardhat", "run", "scripts/deploy.js", "--network", "besu"]
