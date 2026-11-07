@@ -37,6 +37,11 @@ FACTORS = ["mode", "n_devices", "batch_ms", "block_period_s"]
 def pct(series, q):
     if len(series) == 0:
         return float("nan")
+    # Experimental rules: p99 is only meaningful once a run yields at least
+    # 1,000 samples, so below that it is reported as missing rather than as a
+    # number read off the tail of a handful of points.
+    if q >= 99 and len(series) < 1000:
+        return float("nan")
     return float(np.percentile(series, q))
 
 
