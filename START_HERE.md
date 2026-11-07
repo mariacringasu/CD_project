@@ -187,6 +187,7 @@ They cannot run simultaneously: same ports, same container names. Run
 | `permission denied: ./scripts/run_all.sh` | Lost executable bit | `chmod +x scripts/*.sh` |
 | Validators unhealthy, head block not moving | Blockchain lost quorum — needs 3 of 4 | `docker compose up -d validator1 validator2 validator3 validator4` |
 | Gateway exits at once | Contract not deployed | `docker compose run --rm contracts` |
+| `Supplied genesis block does not match chain data` | The blockchain was regenerated but old data survived | `docker compose down -v` then run the script again |
 | Tamper test fails | Usually no anchored data to attack | Re-run step 7, or the whole `--quick` |
 | The matrix is taking much longer than 2.5 h | Not enough memory for Docker | Raise it to 8 GB and restart Docker Desktop |
 

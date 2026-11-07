@@ -56,6 +56,20 @@ PY
 
 rm -rf "$BESU_DIR/networkFiles"
 
+# A brand-new genesis invalidates any chain already stored in the validator
+# volumes, and Besu then refuses to start with "Supplied genesis block does not
+# match chain data stored in /opt/besu/data". Named volumes survive
+# `docker compose down`, so drop these four explicitly and start from block 0.
+# InfluxDB and Grafana data are deliberately left alone.
+PROJECT="$(awk '/^name:/{print $2; exit}' "$ROOT/docker-compose.yml")"
+if [[ -n "$PROJECT" ]]; then
+  echo "[qbft] Clearing stale validator chain data..."
+  (cd "$ROOT" && docker compose rm -fs validator1 validator2 validator3 validator4) >/dev/null 2>&1 || true
+  for n in 1 2 3 4; do
+    docker volume rm -f "${PROJECT}_besu${n}-data" >/dev/null 2>&1 || true
+  done
+fi
+
 echo "[qbft] Done. Validators:"
 for n in 1 2 3 4; do
   echo "  validator$n -> $BESU_DIR/validator$n/key"
