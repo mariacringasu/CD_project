@@ -1,0 +1,12 @@
+[
+  {
+    "test": "at-rest",
+    "detected": true,
+    "detail": "proof_steps=3 proof_hex_bytes=200 proof_raw_bytes=99"
+  },
+  {
+    "test": "in-flight",
+    "detected": true,
+    "detail": "rejected by HMAC-SHA256 verification at the gateway"
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "run_id": "live_demo",
+  "mode": "anchoring",
+  "batch_ms": 500.0,
+  "n_devices": 10,
+  "seed": 1,
+  "duration_s": 20.0,
+  "received": 413,
+  "rejected_sig": 1,
+  "rejected_late": 0,
+  "rejected_parse": 0,
+  "dropped_queue": 0,
+  "tx_sent": 42,
+  "tx_confirmed": 42,
+  "tx_failed": 0,
+  "sigverify_us_mean": 35.29791283292978
+}

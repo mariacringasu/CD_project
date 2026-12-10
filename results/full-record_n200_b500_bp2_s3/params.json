@@ -1,0 +1,10 @@
+{
+  "run_id": "full-record_n200_b500_bp2_s3",
+  "mode": "full-record",
+  "n_devices": 200,
+  "seed": 3,
+  "batch_ms": 500,
+  "block_period_s": 2,
+  "duration_s": 120,
+  "netem": true
+}

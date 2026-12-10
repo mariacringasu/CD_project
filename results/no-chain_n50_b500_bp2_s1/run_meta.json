@@ -1,0 +1,17 @@
+{
+  "run_id": "no-chain_n50_b500_bp2_s1",
+  "mode": "no-chain",
+  "batch_ms": 500.0,
+  "n_devices": 50,
+  "seed": 1,
+  "duration_s": 120.0,
+  "received": 11838,
+  "rejected_sig": 0,
+  "rejected_late": 0,
+  "rejected_parse": 0,
+  "dropped_queue": 0,
+  "tx_sent": 0,
+  "tx_confirmed": 0,
+  "tx_failed": 0,
+  "sigverify_us_mean": 25.397478205778004
+}

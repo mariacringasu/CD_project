@@ -1,0 +1,10 @@
+{
+  "run_id": "anchoring_n200_b500_bp1_s2",
+  "mode": "anchoring",
+  "n_devices": 200,
+  "seed": 2,
+  "batch_ms": 500,
+  "block_period_s": 1,
+  "duration_s": 120,
+  "netem": true
+}

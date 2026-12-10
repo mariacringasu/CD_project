@@ -1,0 +1,17 @@
+{
+  "run_id": "anchoring_n200_b250_bp2_s4",
+  "mode": "anchoring",
+  "batch_ms": 250.0,
+  "n_devices": 200,
+  "seed": 4,
+  "duration_s": 120.0,
+  "received": 46892,
+  "rejected_sig": 0,
+  "rejected_late": 0,
+  "rejected_parse": 0,
+  "dropped_queue": 0,
+  "tx_sent": 475,
+  "tx_confirmed": 0,
+  "tx_failed": 16,
+  "sigverify_us_mean": 9.152468054252324
+}

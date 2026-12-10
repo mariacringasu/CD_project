@@ -1,0 +1,17 @@
+{
+  "run_id": "full-record_n200_b500_bp2_s5",
+  "mode": "full-record",
+  "batch_ms": 500.0,
+  "n_devices": 200,
+  "seed": 5,
+  "duration_s": 120.0,
+  "received": 46897,
+  "rejected_sig": 0,
+  "rejected_late": 12135,
+  "rejected_parse": 0,
+  "dropped_queue": 0,
+  "tx_sent": 13838,
+  "tx_confirmed": 3734,
+  "tx_failed": 816,
+  "sigverify_us_mean": 23.35858325692475
+}
